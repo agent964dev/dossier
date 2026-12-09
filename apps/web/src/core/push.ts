@@ -1279,7 +1279,9 @@ export const PushLive: Layer.Layer<
         for (let at = 0; at < paths.length; at += 200) {
           const rows = yield* query(() =>
             DB.prepare(
-              `select n.path from json_each(?2) j join nodes n on n.tree_id = ?1
+              // `cross join`: one (tree_id, path) lookup per path, not a
+              // walk of the whole tree per path.
+              `select n.path from json_each(?2) j cross join nodes n on n.tree_id = ?1
                  and n.path = j.value and n.deleted_at is null
                where not exists (select 1 from search_docs d
                  where d.node_id = n.id and d.version_id = n.current_version_id)`,
