@@ -3714,7 +3714,7 @@ export const TreeStoreLive: Layer.Layer<
                   // leaves with its old path.
                   sql: `delete from search_docs where tree_id = ?1 and (
                           path in (select json_extract(j.value, '$.path') from json_each(?2) j)
-                          or node_id in (select n.id from json_each(?2) j join nodes n
+                          or node_id in (select n.id from json_each(?2) j cross join nodes n
                             on n.tree_id = ?1 and n.path = json_extract(j.value, '$.path')))`,
                   binds: [t, chunk],
                 },
@@ -3772,9 +3772,12 @@ export const TreeStoreLive: Layer.Layer<
             const t = tid()
             for (const chunk of searchChunks(names)) {
               searchWrites.push({
+                // `cross join` keeps json_each outside, so each entry is
+                // one index lookup by (tree_id, path); with a plain join
+                // SQLite walked every node in the tree once per entry.
                 sql: `insert into search_names (node_id, tree_id, name)
                       select n.id, n.tree_id, json_extract(j.value, '$.name')
-                      from json_each(?2) j join nodes n on n.tree_id = ?1
+                      from json_each(?2) j cross join nodes n on n.tree_id = ?1
                         and n.path = json_extract(j.value, '$.path')
                         and n.deleted_at is null and n.origin = 'authored'
                       where true
